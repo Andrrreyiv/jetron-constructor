@@ -23,7 +23,7 @@ headless-обход мёртвых Preview MCP / Claude in Chrome).
   и выкладывать ТОЛЬКО поверх неё: наш прежний код откатит корзину и 152-ФЗ. Тесты на снимке 253/255 — два
   сверяют наш прежний текст (`|| this.cartEdit`; проверка «картинка ли» ушла в `jtn_private_dataurl`).
 - Сверка 03.12: 96 из 101 публичного файла = git; касса, зоны, tidy = git; `zones.json` — данные клиента;
-  `jetron-admin.php` = `a2dabba` (флаг «есть кириллица», `font_update`, 23.11, тест PHP 74/74).
+  `jetron-admin.php` = `f7505e4` (флаг «есть кириллица», `font_update`, запушен 23.11; `a2dabba` — его дубль, код тот же).
   🔴 Перед выкладкой сверять sha256 ВСЕХ файлов и mu-плагинов, не только своих: `scripts/live_vs_git.py`
   (публичные, по HTTP), `scripts/php_live_check.py` (mu-плагины, Chrome 9222 с входом Андрея).
 - ⏳ 03.12 клиента спросили, ведёт ли тот исполнитель работу дальше. Клиент сам правит админку (`admin.json`
@@ -73,8 +73,8 @@ headless-обход мёртвых Preview MCP / Claude in Chrome).
 ## 🌿 Git и выкладка
 
 - `github.com/Andrrreyiv/jetron-constructor`. Замер 24.09: `origin/main` = `ad19905` (PR #34). 03.12:
-  `feat/knopki-shrift-cvet-2026-09-20` = `a2dabba` (в `main` НЕ влита, PR нет), от неё `snapshot/boevoy-2026-11-19`,
-  от него `feat/strelki-shriftov-2026-12-03`; все три запушены 03.12. Демо отстаёт от боевого. Счёт коммитов не держим.
+  `feat/knopki-shrift-cvet-2026-09-20` = `f7505e4` (в `main` НЕ влита, PR нет); `snapshot/boevoy-2026-11-19` (от дубля
+  `a2dabba`) и от него `feat/strelki-shriftov-2026-12-03` запушены 03.12. ⚠️ До выводов — `git fetch`. Демо отстаёт от боевого.
 - 🔴 В `main` только через PR, кнопку жмёт человек. ⚠️ `git push origin <ветка>:main` проходит мимо
   `dangerous-actions-blocker.mjs` — дырка, не разрешение. ⚠️ Хэш — только `git rev-parse origin/main`,
   «влито» — `git merge-base --is-ancestor`, не логом. ⚠️ Токены `gh`/MCP мертвы (401): `git push` через
