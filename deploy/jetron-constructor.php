@@ -130,61 +130,17 @@ function jetron_looks_like_image($bytes, $ext) {
 // (делает wp_get_attachment_url), поэтому файла на диске мало — нужна запись в медиатеке.
 // Форматы те же, что принимает загрузчик конструктора, кроме svg: растр печатается как есть.
 function jetron_save_logo_attachment($dataurl, $uid, $n) {
-    if (!preg_match('#^data:image/(png|jpe?g|webp|gif);base64,#i', $dataurl, $m)) { return 0; }
-    $tip  = strtolower($m[1]);
-    $ext  = ($tip === 'jpeg' || $tip === 'jpg') ? 'jpg' : $tip;
-    $mime = ($ext === 'jpg') ? 'image/jpeg' : 'image/' . $ext;
-
-    $b64   = substr($dataurl, strpos($dataurl, ',') + 1);
-    $bytes = base64_decode($b64, true);
-    if ($bytes === false || strlen($bytes) < 32 || strlen($bytes) > 8 * 1024 * 1024) { return 0; }
-    if (!jetron_looks_like_image($bytes, $ext)) { return 0; }
-
-    $up  = wp_upload_dir();
-    $dir = trailingslashit($up['basedir']) . JETRON_UPLOAD_SUBDIR;
-    if (!is_dir($dir)) { wp_mkdir_p($dir); }
-    $base = 'jetron-logo-' . preg_replace('/[^a-z0-9]/i', '', $uid) . '-' . (int) $n;
-    $path = trailingslashit($dir) . $base . '.' . $ext;
-    if (file_put_contents($path, $bytes) === false) { return 0; }
-
-    $url = trailingslashit($up['baseurl']) . JETRON_UPLOAD_SUBDIR . '/' . $base . '.' . $ext;
-    $id  = wp_insert_attachment(array(
-        'guid'           => $url,
-        'post_mime_type' => $mime,
-        'post_title'     => $base,
-        'post_content'   => '',
-        'post_status'    => 'inherit',
-    ), $path, 0);
-    if (is_wp_error($id) || !$id) { return 0; }
-
-    require_once ABSPATH . 'wp-admin/includes/image.php';
-    $meta = wp_generate_attachment_metadata($id, $path);
-    if (!is_wp_error($meta) && $meta) { wp_update_attachment_metadata($id, $meta); }
-    return (int) $id;
+    if (!function_exists('jtn_private_dataurl')) { throw new Exception('Загрузка макетов временно недоступна. Обратитесь в магазин.'); }
+    $saved = jtn_private_dataurl($dataurl, 'jetron-orders', true);
+    if (is_wp_error($saved)) { throw new Exception($saved->get_error_message()); }
+    return $saved['attachment_id'];
 }
 
 function jetron_save_png_dataurl($dataurl, $uid) {
-    if (!preg_match('#^data:image/(png|jpe?g);base64,#i', $dataurl, $m)) { return array(); }
-    $ext = strtolower($m[1]) === 'png' ? 'png' : 'jpg';
-    $b64 = substr($dataurl, strpos($dataurl, ',') + 1);
-    $bytes = base64_decode($b64, true);
-    if ($bytes === false || strlen($bytes) < 32 || strlen($bytes) > 8 * 1024 * 1024) { return array(); }
-    // Заголовка data: мало: он приходит из браузера и пишется кем угодно. Расширение мы
-    // навязываем сами (png/jpg), но в файл не должно лечь то, что картинкой не является.
-    if (!jetron_looks_like_image($bytes, $ext)) { return array(); }
-
-    $up = wp_upload_dir();
-    $dir = trailingslashit($up['basedir']) . JETRON_UPLOAD_SUBDIR;
-    if (!is_dir($dir)) { wp_mkdir_p($dir); }
-    $base = 'jetron-' . preg_replace('/[^a-z0-9]/i', '', $uid);
-    $path = trailingslashit($dir) . $base . '.' . $ext;
-    if (file_put_contents($path, $bytes) === false) { return array(); }
-
-    $baseurl = trailingslashit($up['baseurl']) . JETRON_UPLOAD_SUBDIR . '/';
-    return array(
-        'url'   => $baseurl . $base . '.' . $ext,
-        'thumb' => jetron_make_thumb($path, $dir, $baseurl, $base, $ext),
-    );
+    if (!function_exists('jtn_private_dataurl')) { throw new Exception('Загрузка макетов временно недоступна. Обратитесь в магазин.'); }
+    $saved = jtn_private_dataurl($dataurl, 'jetron-orders');
+    if (is_wp_error($saved)) { throw new Exception($saved->get_error_message()); }
+    return $saved;
 }
 
 // Макет весит до 8 МБ, а в корзине он показывается картинкой ~100 px. Уменьшенная копия

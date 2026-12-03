@@ -1,3 +1,4 @@
+import { loadCartEdit, hydrateCartImages, mountCartEditNotice, appendCartEdit, uniformSnapshot, legacyUniform } from '/wp-content/plugins/jetron-privacy/assets/cart-editor.js?v=20261116-edit2';
 // Оркестратор стенда: конфиг → канвас → панель управления → живая цена.
 // Браузерный слой (.browser.js, вне node:test). Источник правды о размещениях — this.edit
 // (чистая модель EditHistory: undo + перенос между зонами). Канвас лишь отображает.
@@ -247,7 +248,18 @@ export class UniformApp {
 
   // Черновик покупателя (п. 7 клиента 07.09): «навставлял логотипов… обновил страницу — всё
   // сбросилось». Восстанавливаем ТОЛЬКО введённое, всё остальное конструктор досчитает сам.
-  _restoreDraft() {
+  async _restoreDraft() {
+    this.cartEdit = await loadCartEdit('uniform');
+    if (this.cartEdit) {
+      const snapshot = await hydrateCartImages(this.cartEdit.legacy ? legacyUniform(this.cartEdit,this) : this.cartEdit.snapshot,'uniform');
+      const safe = sanitizeDraft(snapshot.draft, this.config);
+      if (safe) Object.assign(this,safe);
+      this.size = typeof snapshot.draft?.size === 'string' ? snapshot.draft.size : '';
+      this.quantity = this.cartEdit.quantity;
+      this.logoOriginals = snapshot.logoOriginals || {};
+      this._draftReady = true;
+      return;
+    }
     const storage = this._storage();
     const safe = storage ? sanitizeDraft(loadDraft(storage), this.config) : null;
     if (safe) Object.assign(this, safe);
@@ -260,7 +272,7 @@ export class UniformApp {
   // Счётчик `droppedImages` продолжаем получать: он нужен для решения, сохранился черновик
   // или нет, даже теперь, когда покупателю о потере логотипа не сообщают (см. ниже).
   _saveDraft() {
-    if (!this._draftReady) return;
+    if (!this._draftReady || this.cartEdit) return;
     const storage = this._storage();
     if (!storage) return;
     const res = saveDraft(storage, snapshotOf(this));
@@ -312,7 +324,7 @@ export class UniformApp {
   // `admin-ajax.php?action=jetron_prices` длится 532 мс, а весь критический путь — 438 мс.
   async start() {
     // Черновик первым: из него видно, какие шрифты нужны холсту прямо сейчас.
-    this._restoreDraft();
+    await this._restoreDraft();
     const цены = this.loadCatalogPrices();          // в фоне, холст её не ждёт
     const шрифты = this.loadFonts(this._шрифтыЧерновика());
     await this.loadBranding();
@@ -665,6 +677,9 @@ export class UniformApp {
         <button id="order-btn" class="cta">Оформить заказ</button>
       </section>
     `;
+
+    mountCartEditNotice(this.cartEdit,this.panelEl);
+    if(this.cartEdit)this.panelEl.querySelector('#order-btn').textContent='Сохранить изменения';
 
     // «Комплектация» — сворачиваемый блок (клиент 2026-07-15), чтобы «Итого» было выше.
     const extraToggle = this.panelEl.querySelector('#extra-toggle');
@@ -1141,9 +1156,11 @@ export class UniformApp {
           </div>
           <div class="order-grand">Итого: <b>${money(order.price.grandTotal)}</b></div>
         </div>
+        <p class="hint">Данные и файлы макета используются для подготовки и выполнения заказа. <a href="/privacy-policy/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">Политика конфиденциальности</a>.</p>
         <div class="order-foot">
           <button class="order-close ghost">Продолжить редактирование</button>
-          <button id="order-confirm">В корзину</button>
+
+<button id="order-confirm">В корзину</button>
         </div>`;
 
       card.querySelectorAll('.order-close').forEach((b) => { b.onclick = close; });
@@ -1169,7 +1186,9 @@ export class UniformApp {
         this.updatePrice();
         render();
       };
+      if(this.cartEdit)card.querySelector('#order-confirm').textContent='Сохранить изменения';
       card.querySelector('#order-confirm').onclick = async () => {
+
         const foot = card.querySelector('.order-foot');
         const btn = card.querySelector('#order-confirm');
         if (!this.size) {
@@ -1189,7 +1208,7 @@ export class UniformApp {
           return;
         }
         btn.disabled = true;
-        btn.textContent = 'Добавляем…';
+        btn.textContent = this.cartEdit ? 'Сохраняем…' : 'Добавляем…';
         try {
           const png = await this.mockupDataURL('image/jpeg', 0.85);
           const spec = this._specText(this.lastOrder);
@@ -1200,6 +1219,7 @@ export class UniformApp {
           form.target = '_top';
           form.style.display = 'none';
           const add = (n, v) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; form.appendChild(i); };
+
           add('quantity', String(this.lastOrder.quantity || 1));
           add('jetron_spec', spec);
           add('jetron_size', this.size);
@@ -1217,12 +1237,13 @@ export class UniformApp {
             jetron: { chest: !!(this.jetron && this.jetron.chest), back: !!(this.jetron && this.jetron.back) }
           }));
           if (png) add('jetron_png', png);
+          await appendCartEdit(form,uniformSnapshot(this,snapshotOf),this.cartEdit);
           // Исходники логотипов уходят в заказ отдельными файлами (клиент 15.09: «в заказе
           // не подтянулся файл с логотипом, пришлось человека просить присылать отдельно»).
           // Приёмник уже есть в теме — WC_Cart_Logo_Jetronsport ждёт массив ID вложений
           // в `additional.logos` и сам пишет метки заказа и рисует ссылки. Раньше уезжал
           // только сведённый макет, исходник не покидал браузер вовсе.
-          for (const o of (this.config.placementOptions || [])) {
+          if (!form.elements.namedItem('jtn_editor_state')) for (const o of (this.config.placementOptions || [])) {
             const c = this.optCache[o.id];
             if (c && c.image && this.optionActive(o)) {
               // Исходный файл покупателя, если он у нас есть: пережатая копия годится
@@ -1235,7 +1256,7 @@ export class UniformApp {
           form.submit();
         } catch (e) {
           btn.disabled = false;
-          btn.textContent = 'В корзину';
+          btn.textContent = this.cartEdit ? 'Сохранить изменения' : 'В корзину';
           foot.insertAdjacentHTML('beforeend', `<p class="hint" style="color:#c0392b;margin:6px 0 0">Не удалось добавить в корзину: ${escapeHtml(e.message)}. Попробуйте ещё раз.</p>`);
         }
       };
