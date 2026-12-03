@@ -70,11 +70,22 @@ test('спецификация режется по длине на сервер�
 
 // Логотип приезжает как data-URL, то есть строкой из браузера. Заголовок в ней пишет кто
 // угодно, поэтому содержимое проверяется отдельно от заголовка.
+// С 16.11 оба приёмника отдают байты чужому плагину jetron-privacy (закрытое хранилище,
+// 152-ФЗ) и сами на диск не пишут. Проверку содержимого делает его `jtn_private_store_bytes`:
+// сверено 03.12 по боевому private-files.php — getimagesizefromstring, только
+// JPEG/PNG/GIF/WEBP, не больше 24 Мпикс. Здесь стережём, что приёмники не обходят плагин.
 test('в медиатеку не попадает то, что не является картинкой', () => {
-  assert.match(php, /function jetron_looks_like_image\(\$bytes, \$ext\)/,
-    'проверка содержимого файла обязана существовать');
-  const вызовы = php.match(/jetron_looks_like_image\(\$bytes, \$ext\)/g) || [];
-  assert.ok(вызовы.length >= 3,
-    'проверка нужна обоим приёмникам: и макету заказа, и логотипу покупателя');
-  assert.match(php, /getimagesizefromstring/, 'смотрим сами байты, а не заголовок data:');
+  const приёмник = (имя) => {
+    const m = php.match(new RegExp(`function ${имя}\\(\\$dataurl[^)]*\\) \\{([\\s\\S]*?)\\n\\}`));
+    assert.ok(m, `приёмник ${имя} должен существовать`);
+    return m[1];
+  };
+  for (const имя of ['jetron_save_logo_attachment', 'jetron_save_png_dataurl']) {
+    const тело = приёмник(имя);
+    assert.match(тело, /jtn_private_dataurl\(\$dataurl, 'jetron-orders'/,
+      `${имя}: байты идут в закрытое хранилище плагина, где их проверяют`);
+    assert.match(тело, /function_exists\('jtn_private_dataurl'\)/,
+      `${имя}: без плагина приёмник отказывает, а не пишет файл сам`);
+    assert.doesNotMatch(тело, /file_put_contents/, `${имя}: своей записи на диск мимо проверки нет`);
+  }
 });

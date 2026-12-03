@@ -55,7 +55,9 @@ test('черновик пишется из updatePrice, до её раннего
 test('запись черновика заперта флагом до конца восстановления', () => {
   const метод = код.match(/\n  _saveDraft\(\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(метод, 'метод _saveDraft() должен быть определён');
-  assert.match(метод[1], /if \(!this\._draftReady\) return/);
+  // С 19.11 на боевом (чужой плагин jetron-privacy) черновик не пишется и при правке
+  // комплекта из корзины: там своё состояние, черновик покупателя трогать нельзя.
+  assert.match(метод[1], /if \(!this\._draftReady(?: \|\| this\.cartEdit)?\) return/);
   assert.match(метод[1], /saveDraft\(/);
   assert.match(метод[1], /snapshotOf\(this\)/);
 });
