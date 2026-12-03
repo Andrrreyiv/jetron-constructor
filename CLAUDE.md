@@ -43,7 +43,8 @@ headless-обход мёртвых Preview MCP / Claude in Chrome).
   🟢 Сделано в `feat/strelki-shriftov-2026-12-03` (`7fdc8ad`, от снимка), 284/284, проверено на копии боевого и в рамке
   как 3443 (`C:/tmp/jetron-local`, `launch.json` «jetron-live-mirror»). Выкладывать 6 файлов (токен `20261203a`): `index.html`,
   `stand.css`, `main.browser.js`, `app.browser.js`, `canvas.browser.js`, новый `core/FontListNav.js` + рамка 3443. ☠️ С ним же:
-  черновик пишется через паузу 300 мс и при `pagehide`; логотип зоны — последняя начатая загрузка. 🔴 На боевой НЕ выложено.
+  черновик пишется через паузу 300 мс и при `pagehide`; логотип зоны — последняя начатая загрузка. 🔴 На боевой НЕ выложено:
+  Андрей 03.12 — «выложим завтра» (04.12). Перед выкладкой — снова сверка всего боевого.
 - 🔴 КП по админке ФУТБОЛОК не отправлено: 18 000 ₽ отдельно / 30 000 ₽ за обе.
 - Состав 22.08: Чемпион 6, Легенда 6, New 5, Space 6, Star 5, Winner 7, Волна 5, Фаворит 5 (коралла нет,
   тёмно-бирюзовая = зелёная). Правда — только `scripts/mockup-map.json`; исходники `C:/Users/Андрей/Downloads/`
@@ -72,8 +73,8 @@ headless-обход мёртвых Preview MCP / Claude in Chrome).
 ## 🌿 Git и выкладка
 
 - `github.com/Andrrreyiv/jetron-constructor`. Замер 24.09: `origin/main` = `ad19905` (PR #34). 03.12:
-  `feat/knopki-shrift-cvet-2026-09-20` = `a2dabba` (в `main` НЕ влита, PR нет, последний коммит не запушен),
-  от неё `snapshot/boevoy-2026-11-19` (не запушена). Демо отстаёт от боевого. Счёт коммитов не держим.
+  `feat/knopki-shrift-cvet-2026-09-20` = `a2dabba` (в `main` НЕ влита, PR нет), от неё `snapshot/boevoy-2026-11-19`,
+  от него `feat/strelki-shriftov-2026-12-03`; все три запушены 03.12. Демо отстаёт от боевого. Счёт коммитов не держим.
 - 🔴 В `main` только через PR, кнопку жмёт человек. ⚠️ `git push origin <ветка>:main` проходит мимо
   `dangerous-actions-blocker.mjs` — дырка, не разрешение. ⚠️ Хэш — только `git rev-parse origin/main`,
   «влито» — `git merge-base --is-ancestor`, не логом. ⚠️ Токены `gh`/MCP мертвы (401): `git push` через
