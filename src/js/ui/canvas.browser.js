@@ -37,6 +37,7 @@ export class CanvasView {
     // brandObjects, потому что двигают их РАМКОЙ, а не за сам объект (клиент 12.09).
     this.frameContent = new Map();
     this._загрузки = создатьСчётчикЗагрузок(); // свой у каждого холста: перёд и спина грузятся врозь
+    this._загрузкиЗон = new Map(); // key -> счётчик загрузки логотипа зоны (гонка renderAll, 03.12)
     this.onChange = () => {};
     this.canvas.on('object:modified', () => this.onChange());
     // Карточка должна иметь размер с первого кадра, до всякой картинки: иначе первый показ
@@ -318,10 +319,25 @@ export class CanvasView {
     return obj;
   }
 
+  // Номер загрузки логотипа у зоны. Два прохода renderAll одновременно клали в зону две
+  // картинки, а запоминалась одна — вторая оставалась на холсте сиротой и уезжала в макет
+  // заказа (замер 03.12, tests/ZoneImageRace.test.js). Побеждает последняя начатая загрузка.
+  _счётчикЗоны(key) {
+    let счёт = this._загрузкиЗон.get(key);
+    if (!счёт) {
+      счёт = создатьСчётчикЗагрузок();
+      this._загрузкиЗон.set(key, счёт);
+    }
+    return счёт;
+  }
+
   async placeImage(zone, url) {
     this.removeFromZone(zone.key);
+    const загрузка = this._счётчикЗоны(zone.key).начать();
     const r = this._rect(zone.box);
     const img = await fabric.FabricImage.fromURL(url, { crossOrigin: 'anonymous' });
+    // Пока грузилась, зону заняли заново или очистили — эта картинка уже никому не нужна.
+    if (!this._счётчикЗоны(zone.key).актуальна(загрузка)) return null;
     const scale = Math.min(r.width / img.width, r.height / img.height);
     img.set({
       left: r.left + r.width / 2,
@@ -420,6 +436,7 @@ export class CanvasView {
   }
 
   removeFromZone(key) {
+    this._счётчикЗоны(key).начать(); // картинка зоны, что ещё грузится, сюда уже не ляжет
     const existing = this.userObjects.get(key);
     if (existing) {
       this.canvas.remove(existing);
@@ -441,6 +458,7 @@ export class CanvasView {
   }
 
   clearAll() {
+    for (const с of this._загрузкиЗон.values()) с.начать(); // и загрузки в пути — тоже
     for (const o of this.zoneOverlays.values()) this.canvas.remove(o);
     for (const o of this.userObjects.values()) this.canvas.remove(o);
     for (const o of this.staticObjects) this.canvas.remove(o);

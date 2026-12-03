@@ -3,7 +3,7 @@ import { loadCartEdit, hydrateCartImages, mountCartEditNotice, appendCartEdit, u
 // Браузерный слой (.browser.js, вне node:test). Источник правды о размещениях — this.edit
 // (чистая модель EditHistory: undo + перенос между зонами). Канвас лишь отображает.
 // Цена считается тестируемой calculatePrice из core/.
-import { CanvasView } from './canvas.browser.js?v=20260925b';
+import { CanvasView } from './canvas.browser.js?v=20261203a';
 import { calculatePrice } from '../core/PriceCalculator.js?v=20260925b';
 import { indexCatalogPrices, resolveFormPrice, resolveFormSizes, resolveFormSizeGrid, resolveFormProductUrl, resolveLinePrice, indexColorHexes, applyColorHexes } from '../core/CatalogPrices.js?v=20260925b';
 import { ageOptions, normalizeAge, ВОЗРАСТ_ПО_УМОЛЧАНИЮ } from '../core/AgeOptions.js?v=20260925b';
@@ -20,9 +20,12 @@ import { обеспечитьУзелМоделей } from '../core/ModelHost.js
 // обязан пережить и корзину, и оформление. Умирает он сам, по сроку в 24 часа.
 import { saveDraft, loadDraft } from '../core/DraftStorage.js?v=20260925b';
 import { snapshotOf, sanitizeDraft } from '../core/DraftShape.js?v=20260925b';
-import { соседнийШрифт } from '../core/FontListNav.js?v=20261203a';
+import { шагСтрелкой, сдвигМышью, сдвигПодКурсор } from '../core/FontListNav.js?v=20261203a';
 
 const money = (n) => `${n.toLocaleString('ru-RU')} ₽`;
+// Пауза перед записью черновика: все изменения одного действия (и серии стрелок ↑↓ по шрифтам)
+// ложатся одной записью. Коротко — черновик не отстаёт заметно; при уходе со страницы пишется сразу.
+const ЧЕРНОВИК_ПАУЗА_МС = 300;
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
 ));
@@ -269,10 +272,22 @@ export class UniformApp {
     this._draftReady = true;
   }
 
-  // Пишем на каждое изменение: покупатель не жмёт «сохранить», он просто работает.
-  // Счётчик `droppedImages` продолжаем получать: он нужен для решения, сохранился черновик
-  // или нет, даже теперь, когда покупателю о потере логотипа не сообщают (см. ниже).
+  // Пишем после каждого изменения: покупатель не жмёт «сохранить», он просто работает.
+  // Но один раз на пачку изменений: одно действие зовёт эту функцию много раз (каждая надпись
+  // на холсте → updatePrice), а черновик с логотипами весит до 3 МБ и пишется синхронно.
+  // Замер 03.12: стрелки ↓ по шрифтам с логотипом 2 МБ — ~9 записей на шаг по 28 мс, 30 шагов
+  // шли 13 с. При уходе со страницы недописанное пишется сразу (см. start()).
   _saveDraft() {
+    if (!this._draftReady || this.cartEdit) return;
+    clearTimeout(this._черновикТаймер);
+    this._черновикТаймер = setTimeout(() => this._записатьЧерновик(), ЧЕРНОВИК_ПАУЗА_МС);
+  }
+
+  // Сама запись. Счётчик `droppedImages` продолжаем получать: он нужен для решения, сохранился
+  // черновик или нет, даже теперь, когда покупателю о потере логотипа не сообщают (см. ниже).
+  _записатьЧерновик() {
+    clearTimeout(this._черновикТаймер);
+    this._черновикТаймер = null;
     if (!this._draftReady || this.cartEdit) return;
     const storage = this._storage();
     if (!storage) return;
@@ -326,6 +341,11 @@ export class UniformApp {
   async start() {
     // Черновик первым: из него видно, какие шрифты нужны холсту прямо сейчас.
     await this._restoreDraft();
+    // Черновик пишется через паузу (_saveDraft) — недописанное сбрасываем при уходе: обновил
+    // страницу или ушёл в корзину (pagehide приходит и в рамку 3443), на телефоне свернул вкладку.
+    const сбросить = () => { if (this._черновикТаймер) this._записатьЧерновик(); };
+    addEventListener('pagehide', сбросить);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') сбросить(); });
     const цены = this.loadCatalogPrices();          // в фоне, холст её не ждёт
     const шрифты = this.loadFonts(this._шрифтыЧерновика());
     await this.loadBranding();
@@ -2006,46 +2026,6 @@ export class UniformApp {
     return стало;
   }
 
-  // ── Стрелки и сдвиг списка шрифтов (клиент 03.12, видео) ─────────────────────────────
-  // Выбор делает обычный клик по кнопке: замки латиницы, шрифт номера, подпись «Шрифт»
-  // и догрузка шрифта живут в одном обработчике, своей копии логики здесь нет.
-  // ⚠️ Двигаем только `scrollTop` списка: scrollIntoView в рамке 3443 прокручивает и страницу.
-
-  // ↑/↓ в списке: соседний незакрытый шрифт. С модификатором стрелка остаётся системной.
-  _шрифтСтрелкой(список, e) {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault(); // иначе вместе со шрифтом поедет страница
-    const кнопки = [...список.querySelectorAll('.font-opt')];
-    // От кнопки в фокусе (могли дойти Tab'ом), иначе от выбранной.
-    const вФокусе = кнопки.indexOf(document.activeElement);
-    const от = вФокусе >= 0 ? вФокусе : кнопки.findIndex((к) => к.classList.contains('active'));
-    const i = соседнийШрифт(кнопки.map((к) => к.classList.contains('locked')), от, e.key === 'ArrowDown' ? 1 : -1);
-    if (i < 0) return; // край списка, по кругу не идём
-    const сосед = кнопки[i];
-    сосед.click();
-    сосед.focus({ preventScroll: true });
-    // Показать соседа целиком и с запасом на зазор строк: вплотную к краю при масштабе 125 %
-    // срезались его рамка и кольцо `.active` (замер 03.12).
-    const запас = parseFloat(getComputedStyle(список).rowGap) || 0;
-    const к = сосед.getBoundingClientRect();
-    const с = список.getBoundingClientRect();
-    if (к.top - запас < с.top) список.scrollTop -= с.top - к.top + запас;
-    else if (к.bottom + запас > с.bottom) список.scrollTop += к.bottom - с.bottom + запас;
-  }
-
-  // После щелчка мышью — список вверх ровно на расстояние до следующего незакрытого шрифта,
-  // и тот встаёт под курсор. Мгновенно: плавная прокрутка при частых щелчках оставляет под
-  // курсором промежуток между кнопками. В конце списка сдвигаться некуда — штатно.
-  _сдвинутьСписок(кнопка) {
-    const список = кнопка.closest('.font-list');
-    if (!список) return;
-    const кнопки = [...список.querySelectorAll('.font-opt')];
-    const i = соседнийШрифт(кнопки.map((к) => к.classList.contains('locked')), кнопки.indexOf(кнопка), 1);
-    if (i < 0) return;
-    список.scrollTop += кнопки[i].getBoundingClientRect().top - кнопка.getBoundingClientRect().top;
-  }
-
   // Пересчитать блокировку латинских шрифтов при вводе русского текста (без пере-рендера
   // карточки, чтобы не терять фокус в поле). Клиент 2026-07-16 «не могу выбрать шрифт».
   // С 25.09 у «Фамилии и номера» латиница открывается, как только вписан номер (клик по ней
@@ -2125,13 +2105,15 @@ export class UniformApp {
           x.classList.toggle('active', on);
           x.setAttribute('aria-selected', String(on));
         });
-        // Клиент 03.12: дальше листают стрелками ↑↓. Фокус ставим сами — Safari на Mac
-        // кнопке по щелчку мышью его не даёт, и стрелки после клика молчали бы.
-        b.focus({ preventScroll: true });
-        // Клиент 03.12: после щелчка мышью список сдвигается на строку, под курсором уже
-        // следующий шрифт — щёлкают, не двигая мышь. Только там, где мышь главная: на телефоне
-        // список прыгал бы под пальцем. Клик стрелкой и с клавиатуры приходит с detail 0.
-        if (e.detail > 0 && matchMedia('(hover: hover) and (pointer: fine)').matches) this._сдвинутьСписок(b);
+        // Клиент 03.12 (видео): щёлкают мышью, не двигая её, — список сдвигается, под курсором
+        // уже следующий шрифт; дальше листают стрелками ↑↓. Фокус ставим сами: Safari на Mac
+        // кнопке по щелчку его не даёт, и стрелки молчали бы. Только от мыши: на телефоне
+        // список прыгал бы под пальцем, а фокус на кнопке закрыл бы клавиатуру (core/FontListNav.js).
+        const мышью = сдвигМышью(e, matchMedia('(hover: hover) and (pointer: fine)').matches);
+        if (мышью) {
+          b.focus({ preventScroll: true });
+          сдвигПодКурсор(b.closest('.font-list'), b, e.clientY);
+        }
         // Клиент 25.09 (15:21): у «Фамилии и номера» решает латиница, а не курсор. Шрифт
         // с кириллицей меняет обе надписи; латинский при русской фамилии — только номер.
         const шрифт = this.fontById(b.dataset.font) || { id: b.dataset.font };
@@ -2149,9 +2131,13 @@ export class UniformApp {
           .catch(() => {});
       };
     });
-    // Клиент 03.12 (видео): «нажимаю курсор вниз, и номера сами меняются».
+    // Клиент 03.12 (видео): «нажимаю курсор вниз, и номера сами меняются». Запас до края —
+    // зазор строк из вёрстки: вплотную при масштабе 125 % срезались рамка и кольцо `.active`.
     const списокШрифтов = body.querySelector('.font-list');
-    if (списокШрифтов) списокШрифтов.onkeydown = (e) => this._шрифтСтрелкой(списокШрифтов, e);
+    if (списокШрифтов) списокШрифтов.onkeydown = (e) => шагСтрелкой(списокШрифтов, e, {
+      вФокусе: document.activeElement,
+      запас: parseFloat(getComputedStyle(списокШрифтов).rowGap) || 0,
+    });
 
     // Цвет шрифта.
     body.querySelectorAll('.color-sw').forEach((b) => {

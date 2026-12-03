@@ -84,8 +84,9 @@ test('в медиатеку не попадает то, что не являет
     const тело = приёмник(имя);
     assert.match(тело, /jtn_private_dataurl\(\$dataurl, 'jetron-orders'/,
       `${имя}: байты идут в закрытое хранилище плагина, где их проверяют`);
-    assert.match(тело, /function_exists\('jtn_private_dataurl'\)/,
+    assert.match(тело, /if \(!function_exists\('jtn_private_dataurl'\)\) \{ throw new Exception\(/,
       `${имя}: без плагина приёмник отказывает, а не пишет файл сам`);
-    assert.doesNotMatch(тело, /file_put_contents/, `${имя}: своей записи на диск мимо проверки нет`);
+    assert.doesNotMatch(тело, /file_put_contents|copy\(|move_uploaded_file|wp_upload_bits|fwrite/,
+      `${имя}: своей записи на диск мимо проверки нет`);
   }
 });
