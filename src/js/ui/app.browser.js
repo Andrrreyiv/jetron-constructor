@@ -20,6 +20,7 @@ import { обеспечитьУзелМоделей } from '../core/ModelHost.js
 // обязан пережить и корзину, и оформление. Умирает он сам, по сроку в 24 часа.
 import { saveDraft, loadDraft } from '../core/DraftStorage.js?v=20260925b';
 import { snapshotOf, sanitizeDraft } from '../core/DraftShape.js?v=20260925b';
+import { соседнийШрифт } from '../core/FontListNav.js?v=20261203a';
 
 const money = (n) => `${n.toLocaleString('ru-RU')} ₽`;
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => (
@@ -2005,6 +2006,44 @@ export class UniformApp {
     return стало;
   }
 
+  // ── Стрелки и сдвиг списка шрифтов (клиент 03.12, видео) ─────────────────────────────
+  // Выбор делает обычный клик по кнопке: замки латиницы, шрифт номера, подпись «Шрифт»
+  // и догрузка шрифта живут в одном обработчике, своей копии логики здесь нет.
+  // ⚠️ Двигаем только `scrollTop` списка: scrollIntoView в рамке 3443 прокручивает и страницу.
+
+  // ↑/↓ в списке: соседний незакрытый шрифт. С модификатором стрелка остаётся системной.
+  _шрифтСтрелкой(список, e) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); // иначе вместе со шрифтом поедет страница
+    const кнопки = [...список.querySelectorAll('.font-opt')];
+    // От кнопки в фокусе (могли дойти Tab'ом), иначе от выбранной.
+    const вФокусе = кнопки.indexOf(document.activeElement);
+    const от = вФокусе >= 0 ? вФокусе : кнопки.findIndex((к) => к.classList.contains('active'));
+    const i = соседнийШрифт(кнопки.map((к) => к.classList.contains('locked')), от, e.key === 'ArrowDown' ? 1 : -1);
+    if (i < 0) return; // край списка, по кругу не идём
+    const сосед = кнопки[i];
+    сосед.click();
+    сосед.focus({ preventScroll: true });
+    // Показать соседа целиком.
+    const к = сосед.getBoundingClientRect();
+    const с = список.getBoundingClientRect();
+    if (к.top < с.top) список.scrollTop -= с.top - к.top;
+    else if (к.bottom > с.bottom) список.scrollTop += к.bottom - с.bottom;
+  }
+
+  // После щелчка мышью — список вверх ровно на расстояние до следующего незакрытого шрифта,
+  // и тот встаёт под курсор. Мгновенно: плавная прокрутка при частых щелчках оставляет под
+  // курсором промежуток между кнопками. В конце списка сдвигаться некуда — штатно.
+  _сдвинутьСписок(кнопка) {
+    const список = кнопка.closest('.font-list');
+    if (!список) return;
+    const кнопки = [...список.querySelectorAll('.font-opt')];
+    const i = соседнийШрифт(кнопки.map((к) => к.classList.contains('locked')), кнопки.indexOf(кнопка), 1);
+    if (i < 0) return;
+    список.scrollTop += кнопки[i].getBoundingClientRect().top - кнопка.getBoundingClientRect().top;
+  }
+
   // Пересчитать блокировку латинских шрифтов при вводе русского текста (без пере-рендера
   // карточки, чтобы не терять фокус в поле). Клиент 2026-07-16 «не могу выбрать шрифт».
   // С 25.09 у «Фамилии и номера» латиница открывается, как только вписан номер (клик по ней
@@ -2077,13 +2116,20 @@ export class UniformApp {
 
     // Шрифт: список превью, каждый образец нарисован своим шрифтом.
     body.querySelectorAll('.font-opt').forEach((b) => {
-      b.onclick = () => {
+      b.onclick = (e) => {
         if (b.classList.contains('locked')) return; // латинский шрифт при русском тексте — нельзя
         body.querySelectorAll('.font-opt').forEach((x) => {
           const on = x === b;
           x.classList.toggle('active', on);
           x.setAttribute('aria-selected', String(on));
         });
+        // Клиент 03.12: дальше листают стрелками ↑↓. Фокус ставим сами — Safari на Mac
+        // кнопке по щелчку мышью его не даёт, и стрелки после клика молчали бы.
+        b.focus({ preventScroll: true });
+        // Клиент 03.12: после щелчка мышью список сдвигается на строку, под курсором уже
+        // следующий шрифт — щёлкают, не двигая мышь. Только там, где мышь главная: на телефоне
+        // список прыгал бы под пальцем. Клик стрелкой и с клавиатуры приходит с detail 0.
+        if (e.detail > 0 && matchMedia('(hover: hover) and (pointer: fine)').matches) this._сдвинутьСписок(b);
         // Клиент 25.09 (15:21): у «Фамилии и номера» решает латиница, а не курсор. Шрифт
         // с кириллицей меняет обе надписи; латинский при русской фамилии — только номер.
         const шрифт = this.fontById(b.dataset.font) || { id: b.dataset.font };
@@ -2101,6 +2147,9 @@ export class UniformApp {
           .catch(() => {});
       };
     });
+    // Клиент 03.12 (видео): «нажимаю курсор вниз, и номера сами меняются».
+    const списокШрифтов = body.querySelector('.font-list');
+    if (списокШрифтов) списокШрифтов.onkeydown = (e) => this._шрифтСтрелкой(списокШрифтов, e);
 
     // Цвет шрифта.
     body.querySelectorAll('.color-sw').forEach((b) => {
