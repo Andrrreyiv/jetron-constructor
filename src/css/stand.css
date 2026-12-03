@@ -873,6 +873,9 @@ body {
   text-transform: uppercase; letter-spacing: .04em; white-space: nowrap;
 }
 .font-opt.active .font-opt-name { color: var(--brand-strong); }
+/* Клиент 03.12: шрифты листают стрелками, и фокус всегда на выбранном — его уже видно по .active.
+   Глобальная :focus-visible рисовала вторую рамку, срезанную краем списка. Tab на невыбранную — с рамкой. */
+.font-list .font-opt.active:focus-visible { outline: none; }
 /* Клиент 2026-07-16: латинский шрифт при русском тексте недоступен — приглушаем и запрещаем. */
 .font-opt.locked { opacity: .4; cursor: not-allowed; filter: grayscale(1); }
 .font-opt.locked:hover { border-color: var(--line-strong); }

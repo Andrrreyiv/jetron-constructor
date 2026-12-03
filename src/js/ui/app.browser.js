@@ -2025,11 +2025,13 @@ export class UniformApp {
     const сосед = кнопки[i];
     сосед.click();
     сосед.focus({ preventScroll: true });
-    // Показать соседа целиком.
+    // Показать соседа целиком и с запасом на зазор строк: вплотную к краю при масштабе 125 %
+    // срезались его рамка и кольцо `.active` (замер 03.12).
+    const запас = parseFloat(getComputedStyle(список).rowGap) || 0;
     const к = сосед.getBoundingClientRect();
     const с = список.getBoundingClientRect();
-    if (к.top < с.top) список.scrollTop -= с.top - к.top;
-    else if (к.bottom > с.bottom) список.scrollTop += к.bottom - с.bottom;
+    if (к.top - запас < с.top) список.scrollTop -= с.top - к.top + запас;
+    else if (к.bottom + запас > с.bottom) список.scrollTop += к.bottom - с.bottom + запас;
   }
 
   // После щелчка мышью — список вверх ровно на расстояние до следующего незакрытого шрифта,
