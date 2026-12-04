@@ -40,11 +40,10 @@ headless-обход мёртвых Preview MCP / Claude in Chrome).
   по слову Андрея закрыты оплатой 04.11 (прежние пометки «счёт не выставлен» — в HISTORY).
 - **03.12 заказ «стрелки ↑↓ и сдвиг списка шрифтов на строку по клику» (видео клиента): 7 000 ₽, клиент
   согласился 03.12.** Оплата не подтверждена. Расшифровка видео — `docs/voice-client-2026-12-03.txt`.
-  🟢 Сделано в `feat/strelki-shriftov-2026-12-03` (`7fdc8ad`, от снимка), 284/284, проверено на копии боевого и в рамке
-  как 3443 (`C:/tmp/jetron-local`, `launch.json` «jetron-live-mirror»). Выкладывать 6 файлов (токен `20261203a`): `index.html`,
-  `stand.css`, `main.browser.js`, `app.browser.js`, `canvas.browser.js`, новый `core/FontListNav.js` + рамка 3443. ☠️ С ним же:
-  черновик пишется через паузу 300 мс и при `pagehide`; логотип зоны — последняя начатая загрузка. ✅ **04.12 выложено**
-  (`scripts/deploy_file.py`, sha256 каждого, живая 3443 без кэша — `scripts/verify_live.py`); бэкапы `C:/tmp/jetron-backup-20261204/`.
+  ✅ **04.12 выложено** из `feat/strelki-shriftov-2026-12-03` (от снимка, 284/284): `index.html`, `stand.css`, `main`, `app`,
+  `canvas`, новый `core/FontListNav.js` (`scripts/deploy_file.py`, sha256; живая 3443 без кэша — `scripts/verify_live.py`;
+  бэкапы `C:/tmp/jetron-backup-20261204/`; копия боевого для проверок — `C:/tmp/jetron-local`, «jetron-live-mirror»).
+  ☠️ С ним же: черновик пишется через паузу 300 мс и при `pagehide`; логотип зоны — последняя начатая загрузка.
 - 🔴 КП по админке ФУТБОЛОК не отправлено: 18 000 ₽ отдельно / 30 000 ₽ за обе.
 - Состав 22.08: Чемпион 6, Легенда 6, New 5, Space 6, Star 5, Winner 7, Волна 5, Фаворит 5 (коралла нет,
   тёмно-бирюзовая = зелёная). Правда — только `scripts/mockup-map.json`; исходники `C:/Users/Андрей/Downloads/`
