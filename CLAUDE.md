@@ -89,8 +89,8 @@ headless-обход мёртвых Preview MCP / Claude in Chrome).
   сверка `cmd=get` (по HTTP PHP не отдаётся), три страницы на 200. 🔴 Новый файл — `cmd=mkfile` ДО `put`.
   ⚠️ `const` в `Runtime.evaluate` роняет второй вызов. ⚠️ Каталог из терминала не снять (капча `1R AntiBot`).
 - **Токены 04.12:** `stand.css`, `main`, `app`, `canvas`, `FontListNav` — `20261203a`, прочие — `20260925b`. ☠️ **Токен
-  рамки 3443 ставит ЧУЖОЙ плагин:** `jetron-privacy.php` (`the_content`) переписывает `?v=` constructor/tshirt/poster
-  на `20261116legal3`; в тексте страницы `20260925b`, правка его бесполезна (`scripts/frame_token.py` стоп). ⚠️ Бампать всю цепочку до изменённого модуля (`app.browser.js`
+  рамки ставит ЧУЖОЙ плагин:** `jetron-privacy.php:357` (`the_content`) — один на constructor/tshirt/poster; текст
+  страницы (`20260925b`) не при чём. 04.12 по слову Андрея там `20261116legal3` → `20261203a` (`scripts/replace_live.py`, бэкап). ⚠️ Бампать всю цепочку до изменённого модуля (`app.browser.js`
   со своим `?v=` в `main.browser.js`, `max-age=604800`), иначе вхолостую. ⚠️ `mock-config.json`
   (`no-store`) не бампать. 📌 **Рамка 3443 = страница «Онлайн-конструктор формы»**
   (`/onlajn-konstruktor-formy/`), несёт свой токен в `<iframe src>`; как её править — в ДЕПЛОЕ.
