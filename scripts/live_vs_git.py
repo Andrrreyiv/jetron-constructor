@@ -4,6 +4,8 @@ import hashlib, subprocess, sys, tempfile, time, urllib.parse, urllib.request, j
 
 REPO = r'C:\Projects\jetron-constructor'
 BASE = 'https://jetronsport.ru/constructor/'
+# С чем сверять: по умолчанию HEAD; перед выкладкой — снимок боевого (JETRON_REF=origin/snapshot/…).
+REF = os.environ.get('JETRON_REF', 'HEAD')
 OUT = os.path.join(tempfile.gettempdir(), 'jetron-live_vs_git.jsonl')  # итог по каждому файлу
 TEXT = ('.html', '.js', '.css', '.json', '.svg', '.txt')
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
@@ -29,7 +31,7 @@ open(OUT, 'w').close()
 ts = int(time.time())
 for f in files:
     rec = {'path': f}
-    ours = norm(f, git('show', f'HEAD:{f}', binary=True))
+    ours = norm(f, git('show', f'{REF}:{f}', binary=True))
     url = BASE + urllib.parse.quote(f) + f'?cb={ts}'
     try:
         req = urllib.request.Request(url, headers={'User-Agent': UA, 'Cache-Control': 'no-cache'})
