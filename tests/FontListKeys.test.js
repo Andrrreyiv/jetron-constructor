@@ -21,7 +21,7 @@ const кликШрифта = () => {
 };
 
 test('модуль списка подключён с токеном, своей копии логики в конструкторе нет', () => {
-  assert.match(код, /import \{ шагСтрелкой, сдвигМышью, сдвигПодКурсор \} from '\.\.\/core\/FontListNav\.js\?v=[\w-]+';/);
+  assert.match(код, /import \{ шагСтрелкой, отМыши, отНажатия, сдвигПодКурсор \} from '\.\.\/core\/FontListNav\.js\?v=[\w-]+';/);
   assert.doesNotMatch(код, /_шрифтСтрелкой|_сдвинутьСписок|соседнийШрифт\(/);
 });
 
@@ -30,14 +30,16 @@ test('стрелки висят на списке шрифтов и знают �
     /const списокШрифтов = body\.querySelector\('\.font-list'\);\s*if \(списокШрифтов\) списокШрифтов\.onkeydown = \(e\) => шагСтрелкой\(списокШрифтов, e, \{\s*вФокусе: document\.activeElement,\s*запас: parseFloat\(getComputedStyle\(списокШрифтов\)\.rowGap\) \|\| 0,?\s*\}\);/);
 });
 
-test('клик: сдвиг и фокус — только от мыши и только после проверки замка', () => {
+// Фокус — только от мыши (Safari на Mac; на телефоне закрыл бы клавиатуру). Сдвиг — от любого
+// нажатия: клиент 05.12 попросил его и на телефоне («тыкал-тыкал, и они меняются»).
+test('клик: фокус — от мыши, сдвиг — от любого нажатия, оба после проверки замка', () => {
   const тело = кликШрифта();
   const замок = тело.indexOf("if (b.classList.contains('locked')) return;");
-  const мышь = тело.indexOf("const мышью = сдвигМышью(e, matchMedia('(hover: hover) and (pointer: fine)').matches);");
+  const фокус = тело.indexOf("if (отМыши(e, matchMedia('(hover: hover) and (pointer: fine)').matches)) b.focus({ preventScroll: true });");
+  const сдвиг = тело.indexOf("if (отНажатия(e)) сдвигПодКурсор(b.closest('.font-list'), b, e.clientY);");
   assert.ok(замок >= 0, 'клик по закрытому шрифту ничего не делает');
-  assert.ok(мышь > замок, 'решение о сдвиге — после проверки замка');
-  assert.match(тело, /if \(мышью\) \{\s*b\.focus\(\{ preventScroll: true \}\);\s*сдвигПодКурсор\(b\.closest\('\.font-list'\), b, e\.clientY\);\s*\}/,
-    'фокус (Safari на Mac) и сдвиг — под одним условием; на телефоне фокус закрыл бы клавиатуру');
+  assert.ok(фокус > замок, 'фокус — после проверки замка, только от мыши');
+  assert.ok(сдвиг > замок, 'сдвиг — после проверки замка, от любого нажатия');
   assert.equal((тело.match(/сдвигПодКурсор\(/g) || []).length, 1);
   assert.equal((тело.match(/\.focus\(/g) || []).length, 1);
 });
@@ -57,14 +59,17 @@ test('у выбранного шрифта в фокусе нет второй �
   assert.doesNotMatch(css, /\.font-opt:focus-visible \{ outline: none/, 'фокус Tab\'ом не прятать');
 });
 
-test('токены подняты целиком: index.html → stand.css и main → app → FontListNav и canvas', () => {
+// Правило кэша (docs/ДЕПЛОЙ-боевой.md): изменённый модуль — новый токен у ВСЕЙ цепочки до него,
+// иначе браузер возьмёт старый файл из кэша (max-age неделя). FontListNav правлен 05.12 вместе
+// с app и main — у них один токен; у неизменённых (stand.css, canvas) свой, но обязательно есть.
+test('токены: цепочка index.html → main → app → FontListNav поднята вместе, у остальных токен есть', () => {
   const index = читать('../index.html');
   const main = читать('../src/js/main.browser.js');
   const app = читать('../src/js/ui/app.browser.js');
   const т = app.match(/core\/FontListNav\.js\?v=([\w-]+)/)?.[1];
   assert.ok(т, 'FontListNav грузится с токеном, как прочие модули');
   assert.equal(index.match(/main\.browser\.js\?v=([\w-]+)/)?.[1], т, 'index.html → main.browser.js');
-  assert.equal(index.match(/stand\.css\?v=([\w-]+)/)?.[1], т, 'новый stand.css — с новым токеном');
   assert.equal(main.match(/app\.browser\.js\?v=([\w-]+)/)?.[1], т, 'main.browser.js → app.browser.js');
-  assert.equal(app.match(/canvas\.browser\.js\?v=([\w-]+)/)?.[1], т, 'canvas.browser.js правлен — новый токен');
+  assert.ok(index.match(/stand\.css\?v=([\w-]+)/)?.[1], 'stand.css с токеном');
+  assert.ok(app.match(/canvas\.browser\.js\?v=([\w-]+)/)?.[1], 'canvas.browser.js с токеном');
 });

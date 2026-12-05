@@ -5,7 +5,7 @@ import { applyAdminOverrides } from './core/AdminOverrides.js?v=20260925b';
 import { применитьВид } from './core/Appearance.js?v=20260925b';
 // Версионируем импорты изменённых модулей, чтобы обычная перезагрузка (не только Cmd+Shift+R)
 // подтягивала свежий файл: ESM кешируется по URL, а ?v на index.html не бустит вложенные импорты.
-import { UniformApp } from './ui/app.browser.js?v=20261203a';
+import { UniformApp } from './ui/app.browser.js?v=20261205a';
 import { initZoneEditor } from './ui/zone-editor.browser.js?v=20260925b';
 
 async function boot() {

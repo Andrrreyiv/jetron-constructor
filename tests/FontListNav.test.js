@@ -7,7 +7,7 @@
 // только читает классы и прямоугольники кнопок и двигает scrollTop.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { соседнийШрифт, шагСтрелкой, сдвигМышью, сдвигПодКурсор } from '../src/js/core/FontListNav.js';
+import { соседнийШрифт, шагСтрелкой, отМыши, отНажатия, сдвигПодКурсор } from '../src/js/core/FontListNav.js';
 
 const открыты = (n) => Array(n).fill(false);
 
@@ -178,18 +178,32 @@ test('выбранный стрелкой шрифт виден целиком �
   }
 });
 
-// ── сдвигМышью ────────────────────────────────────────────────────────────────────────
+// ── отМыши / отНажатия ────────────────────────────────────────────────────────────────
 
-test('сдвиг — только от настоящего щелчка мышью', () => {
-  assert.equal(сдвигМышью({ detail: 0, pointerType: 'mouse' }, true), false, 'клик стрелкой, Enter, пробел');
-  assert.equal(сдвигМышью({ detail: 1, pointerType: 'mouse' }, true), true);
-  assert.equal(сдвигМышью({ detail: 2, pointerType: 'mouse' }, true), true, 'быстрые щелчки подряд');
-  assert.equal(сдвигМышью({ detail: 1, pointerType: 'touch' }, true), false, 'ноутбук с сенсорным экраном: палец');
-  assert.equal(сдвигМышью({ detail: 1, pointerType: 'pen' }, true), false);
-  assert.equal(сдвигМышью({ detail: 1, pointerType: 'mouse' }, false), true, 'iPad с трекпадом');
+// Фокус кнопке ставим только от мыши: Safari на Mac сам его не даёт (стрелки молчали бы),
+// а на телефоне фокус на кнопке закрыл бы клавиатуру — стрелок там всё равно нет.
+test('фокус — только от настоящего щелчка мышью', () => {
+  assert.equal(отМыши({ detail: 0, pointerType: 'mouse' }, true), false, 'клик стрелкой, Enter, пробел');
+  assert.equal(отМыши({ detail: 1, pointerType: 'mouse' }, true), true);
+  assert.equal(отМыши({ detail: 2, pointerType: 'mouse' }, true), true, 'быстрые щелчки подряд');
+  assert.equal(отМыши({ detail: 1, pointerType: 'touch' }, true), false, 'ноутбук с сенсорным экраном: палец');
+  assert.equal(отМыши({ detail: 1, pointerType: 'pen' }, true), false);
+  assert.equal(отМыши({ detail: 1, pointerType: 'mouse' }, false), true, 'iPad с трекпадом');
   // Браузер без pointerType у click (старый Safari) — решает «главный указатель».
-  assert.equal(сдвигМышью({ detail: 1 }, true), true);
-  assert.equal(сдвигМышью({ detail: 1, pointerType: '' }, false), false);
+  assert.equal(отМыши({ detail: 1 }, true), true);
+  assert.equal(отМыши({ detail: 1, pointerType: '' }, false), false);
+});
+
+// Клиент 05.12 (голосовое 12:44): сдвиг и на телефоне — «тыкал-тыкал, и они меняются»,
+// а закреплённый макет сразу показывает результат. Не сдвигаем только от клика стрелкой,
+// Enter и пробела (detail 0): там список и так держит выбранный шрифт на виду.
+test('сдвиг — от любого настоящего нажатия: мышь, палец, перо', () => {
+  for (const pointerType of ['mouse', 'touch', 'pen', '', undefined]) {
+    assert.equal(отНажатия({ detail: 1, pointerType }), true, String(pointerType));
+    assert.equal(отНажатия({ detail: 2, pointerType }), true, String(pointerType) + ', быстро подряд');
+    assert.equal(отНажатия({ detail: 0, pointerType }), false, String(pointerType) + ', с клавиатуры');
+  }
+  assert.equal(отНажатия({}), false);
 });
 
 // ── сдвигПодКурсор ────────────────────────────────────────────────────────────────────

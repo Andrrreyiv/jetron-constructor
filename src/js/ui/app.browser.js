@@ -20,7 +20,7 @@ import { обеспечитьУзелМоделей } from '../core/ModelHost.js
 // обязан пережить и корзину, и оформление. Умирает он сам, по сроку в 24 часа.
 import { saveDraft, loadDraft } from '../core/DraftStorage.js?v=20260925b';
 import { snapshotOf, sanitizeDraft } from '../core/DraftShape.js?v=20260925b';
-import { шагСтрелкой, сдвигМышью, сдвигПодКурсор } from '../core/FontListNav.js?v=20261203a';
+import { шагСтрелкой, отМыши, отНажатия, сдвигПодКурсор } from '../core/FontListNav.js?v=20261205a';
 
 const money = (n) => `${n.toLocaleString('ru-RU')} ₽`;
 // Пауза перед записью черновика: все изменения одного действия (и серии стрелок ↑↓ по шрифтам)
@@ -2105,15 +2105,12 @@ export class UniformApp {
           x.classList.toggle('active', on);
           x.setAttribute('aria-selected', String(on));
         });
-        // Клиент 03.12 (видео): щёлкают мышью, не двигая её, — список сдвигается, под курсором
-        // уже следующий шрифт; дальше листают стрелками ↑↓. Фокус ставим сами: Safari на Mac
-        // кнопке по щелчку его не даёт, и стрелки молчали бы. Только от мыши: на телефоне
-        // список прыгал бы под пальцем, а фокус на кнопке закрыл бы клавиатуру (core/FontListNav.js).
-        const мышью = сдвигМышью(e, matchMedia('(hover: hover) and (pointer: fine)').matches);
-        if (мышью) {
-          b.focus({ preventScroll: true });
-          сдвигПодКурсор(b.closest('.font-list'), b, e.clientY);
-        }
+        // Клиент 03.12 (видео): щёлкают, не двигая мышь, — список сдвигается, под курсором уже
+        // следующий шрифт; дальше листают стрелками ↑↓. Фокус ставим сами только от мыши: Safari
+        // на Mac его не даёт, а на телефоне фокус закрыл бы клавиатуру. Сдвиг — от любого нажатия:
+        // клиент 05.12 попросил его и на телефоне, где макет закреплён сверху (core/FontListNav.js).
+        if (отМыши(e, matchMedia('(hover: hover) and (pointer: fine)').matches)) b.focus({ preventScroll: true });
+        if (отНажатия(e)) сдвигПодКурсор(b.closest('.font-list'), b, e.clientY);
         // Клиент 25.09 (15:21): у «Фамилии и номера» решает латиница, а не курсор. Шрифт
         // с кириллицей меняет обе надписи; латинский при русской фамилии — только номер.
         const шрифт = this.fontById(b.dataset.font) || { id: b.dataset.font };
