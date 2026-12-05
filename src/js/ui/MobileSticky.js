@@ -10,10 +10,15 @@ import { липкийМакет, прокруткаКПолю, вернутьФ�
 const УЗКИЙ = '(max-width: 900px)';             // раскладка «макет над панелью» (stand.css)
 const ПОЛЕ = 'input.opt-in[type="text"]';       // фамилия, номер, текст логотипа
 const ЗАЗОР = 8;                                // между копией и полем ввода
-const ПОРТАЛ = '.jtn2-sticky-portal';            // закреплённая шапка темы (jetron-v2/mobile-fix-v2.js)
+// Тема (jetron-v2/mobile-fix-v2.js) закрепляет САМУ шапку: класс is-jtn2-sticky, position: fixed,
+// высота 54, z-index 1; её контейнер .jtn2-sticky-portal — relative нулевой высоты внизу страницы,
+// его не трогаем (transform сделал бы его опорой для fixed-шапки). Замер живой 3443, 05.12.
+const ШАПКА_ЗАКРЕПЛЕНА = '.jtn2-header.is-jtn2-sticky';
 const ШАПКА = '.jtn2-header';
 const МЕНЮ_ОТКРЫТО = 'jmx-menu-open';           // меню темы держит прокрутку — шапку не трогаем
-const СЛОЙ_Z = '2147481000';                    // ниже шапки темы (2147482000)
+// Над страницей, но под шапкой (z 1), кнопкой «наверх» (1000) и баннером cookie (2147482000):
+// у предков рамки своих слоёв нет, поэтому 0 достаточно (замер 05.12).
+const СЛОЙ_Z = '0';
 const СВАЙП = 8;                                // px вниз по копии — «тянут форму»
 const ОКНО = '.order-overlay';                  // окно заказа и таблица размеров (внутри рамки)
 
@@ -55,24 +60,36 @@ export function включитьЛипкийМакет(app, окно = window) {
   let грязно = true;
   let видна = false;
   let сдвигСейчас = 0;
+  let сдвинутая = null; // шапка, на которой стоит наш transform
   const подписаны = new WeakSet();
 
-  const портал = () => пд.querySelector(ПОРТАЛ);
+  // translate не меняет высоту прямоугольника — меряем закреплённую шапку и со сдвигом.
   const высотаШапкиСейчас = () => {
-    const п = портал();
-    return п && !п.hidden ? п.getBoundingClientRect().height : 0;
+    const ш = пд.querySelector(ШАПКА_ЗАКРЕПЛЕНА);
+    return ш ? ш.getBoundingClientRect().height : 0;
   };
 
-  function геометрия() {
+  // «От верха футболки до низа шорт» (клиент) — это холсты макета. Строка кнопок «SPACE / СКАЧАТЬ
+  // МАКЕТ / В КАРТОЧКУ» над ними — HTML, в копию не попадает, и копия начиналась бы пустой полосой.
+  // Координаты — в окне рамки. Холстов нет (ещё не построены) — весь #views.
+  function областьМакета() {
     const views = д.getElementById('views');
     if (!views) return null;
+    const холсты = [...views.querySelectorAll('canvas.lower-canvas')].map((х) => х.getBoundingClientRect()).filter((q) => q.width && q.height);
+    if (!холсты.length) { const в = views.getBoundingClientRect(); return { top: в.top, bottom: в.bottom }; }
+    return { top: Math.min(...холсты.map((q) => q.top)), bottom: Math.max(...холсты.map((q) => q.bottom)) };
+  }
+
+  function геометрия() {
+    const в = областьМакета();
+    if (!в) return null;
     const р = рамка.getBoundingClientRect();
-    const в = views.getBoundingClientRect();
     const заказ = д.getElementById('order-btn');
     const низ = заказ ? заказ.getBoundingClientRect().bottom : д.documentElement.scrollHeight;
+    // Копия на всю ширину рамки: уже — и по бокам мелькает страница, что едет под ней (снимок 05.12).
     return {
-      левый: р.left + в.left, ширина: в.width,
-      верхМакета: р.top + в.top, высотаМакета: в.height,
+      левый: р.left, ширина: р.width,
+      верхМакета: р.top + в.top, высотаМакета: в.bottom - в.top,
       низКонструктора: р.top + низ, высотаШапки: высотаШапкиСейчас(),
     };
   }
@@ -96,24 +113,38 @@ export function включитьЛипкийМакет(app, окно = window) {
     const h = Math.max(1, Math.round(г.высотаМакета * dpr));
     if (копия.width !== w || копия.height !== h) { копия.width = w; копия.height = h; }
     const ctx = копия.getContext('2d');
-    const сцена = д.getElementById('stage') || views;
-    const фон = окно.getComputedStyle(сцена).backgroundColor;
-    ctx.fillStyle = фон && фон !== 'rgba(0, 0, 0, 0)' && фон !== 'transparent' ? фон : '#ffffff';
+    const залить = (цвет, запасной) => (цвет && цвет !== 'rgba(0, 0, 0, 0)' && цвет !== 'transparent' ? цвет : запасной);
+    // Как на экране: фон страницы конструктора, на нём карточка сцены, на ней макет. Координаты
+    // в рамке: её левый край — 0, по вертикали отсчёт от верха макета.
+    const фонСтраницы = окно.getComputedStyle(д.body).backgroundColor;
+    ctx.fillStyle = залить(фонСтраницы, '#ffffff');
     ctx.fillRect(0, 0, w, h);
-    const в = views.getBoundingClientRect();
+    const сцена = д.getElementById('stage');
+    if (сцена) {
+      const с = сцена.getBoundingClientRect();
+      ctx.fillStyle = залить(окно.getComputedStyle(сцена).backgroundColor, '#ffffff');
+      ctx.fillRect(с.left * dpr, 0, с.width * dpr, h);
+    }
+    const в = областьМакета();
     for (const холст of views.querySelectorAll('canvas.lower-canvas')) {
+      if (!холст.width || !холст.height) continue; // drawImage бросает на холсте нулевого размера
       const q = холст.getBoundingClientRect();
-      ctx.drawImage(холст, (q.left - в.left) * dpr, (q.top - в.top) * dpr, q.width * dpr, q.height * dpr);
+      ctx.drawImage(холст, q.left * dpr, (q.top - в.top) * dpr, q.width * dpr, q.height * dpr);
     }
     грязно = false;
   }
 
   function шапкаСдвиг(px) {
-    const п = портал();
-    if (!п) return;
-    if (пд.body.classList.contains(МЕНЮ_ОТКРЫТО)) px = 0; // меню темы считает шапку на месте
-    if (px === сдвигСейчас) return;
-    п.style.transform = px ? `translateY(${-px}px)` : '';
+    const ш = пд.querySelector(ШАПКА_ЗАКРЕПЛЕНА);
+    if (!ш || пд.body.classList.contains(МЕНЮ_ОТКРЫТО)) px = 0; // меню темы считает шапку на месте
+    // Тема открепила шапку (вернула в поток) — наш сдвиг с неё снимаем, иначе она уедет вверх в потоке.
+    if (сдвинутая && сдвинутая !== ш) { сдвинутая.style.removeProperty('transform'); сдвинутая = null; сдвигСейчас = 0; }
+    if (!ш || px === сдвигСейчас) return;
+    // Тема держит у закреплённой шапки transform своим !important (замер 05.12: обычный inline
+    // вычислялся в none, шапка стояла) — перебиваем только inline !important.
+    if (px) ш.style.setProperty('transform', `translateY(${-px}px)`, 'important');
+    else ш.style.removeProperty('transform');
+    сдвинутая = px ? ш : null;
     сдвигСейчас = px;
   }
 
@@ -197,9 +228,15 @@ export function включитьЛипкийМакет(app, окно = window) {
   // Окна добавляются прямо в body рамки — узнаём об их появлении и закрытии сразу, не по прокрутке.
   const окна = new окно.MutationObserver(запланировать);
   окна.observe(д.body, { childList: true });
+  // Тема закрепляет и открепляет шапку классом, меню открывает классом на body — тоже сразу.
+  const тема = new родитель.MutationObserver(запланировать);
+  тема.observe(пд.body, { attributes: true, attributeFilter: ['class'] });
+  const шапкаТемы = пд.querySelector(ШАПКА);
+  if (шапкаТемы) тема.observe(шапкаТемы, { attributes: true, attributeFilter: ['class'] });
 
   function снять() {
     окна.disconnect();
+    тема.disconnect();
     родитель.removeEventListener('scroll', наПрокрутку);
     родитель.removeEventListener('resize', наПрокрутку);
     if (родитель.visualViewport) родитель.visualViewport.removeEventListener('resize', наПрокрутку);
@@ -210,7 +247,9 @@ export function включитьЛипкийМакет(app, окно = window) {
     шапкаСдвиг(0);
     слой.remove();
   }
-  окно.addEventListener('pagehide', снять, { once: true });
+  // Назад из корзины браузер может вернуть страницу из bfcache без перезапуска скриптов —
+  // тогда всё должно остаться на месте. Снимаем только при настоящем уходе.
+  окно.addEventListener('pagehide', (e) => { if (!e.persisted) снять(); });
 
   запланировать();
   return { обновить, снять, слой };

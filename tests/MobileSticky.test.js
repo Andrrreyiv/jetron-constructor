@@ -58,17 +58,71 @@ test('прокрутку страницы слушает пассивно — н
   assert.match(код, /addEventListener\('touchmove', [\s\S]*?\{ passive: false \}\)/);
 });
 
-test('шапку темы двигаем только когда её меню закрыто', () => {
-  assert.match(код, /const ПОРТАЛ = '\.jtn2-sticky-portal';/);
-  assert.match(код, /classList\.contains\(МЕНЮ_ОТКРЫТО\)/);
+// Замер живой 3443 05.12 (настоящий Chrome, 375×812): закреплена САМА шапка
+// `.jtn2-header.is-jtn2-sticky` (position: fixed, высота 54, z-index 1), а контейнер темы
+// `.jtn2-sticky-portal` — relative, нулевой высоты, внизу страницы. Сдвинуть transform'ом
+// контейнер — сделать его опорой для fixed-шапки, и она улетела бы вниз; мерить контейнер — 0.
+test('двигаем и меряем саму закреплённую шапку, контейнер темы не трогаем', () => {
+  assert.match(код, /const ШАПКА_ЗАКРЕПЛЕНА = '\.jtn2-header\.is-jtn2-sticky';/);
+  assert.doesNotMatch(код, /jtn2-sticky-portal/);
+  const сдвиг = код.match(/function шапкаСдвиг\(px\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+  assert.match(сдвиг, /пд\.querySelector\(ШАПКА_ЗАКРЕПЛЕНА\)/);
+  assert.match(сдвиг, /сдвинутая\.style\.removeProperty\('transform'\)/, 'тема открепила шапку — наш сдвиг с неё снимаем');
+  // Замер 05.12 на живой 3443: у закреплённой шапки тема держит transform своим !important —
+  // обычный inline transform вычислялся в none, и шапка не уезжала (снимок экрана). Только !important.
+  assert.match(сдвиг, /ш\.style\.setProperty\('transform', `translateY\(\$\{-px\}px\)`, 'important'\)/);
+  assert.doesNotMatch(сдвиг, /\.style\.transform = `/, 'без !important тема перебивает сдвиг');
+  assert.match(сдвиг, /classList\.contains\(МЕНЮ_ОТКРЫТО\)/);
   assert.match(код, /const МЕНЮ_ОТКРЫТО = 'jmx-menu-open';/);
 });
 
-test('копия ниже шапки темы и рисуется с нижнего холста Fabric', () => {
-  const z = Number(код.match(/const СЛОЙ_Z = '(\d+)';/)?.[1]);
-  assert.ok(z > 0 && z < 2147482000, 'шапка темы — 2147482000, копия под ней');
+test('тема закрепила или открепила шапку, открыла меню — узнаём сразу', () => {
+  assert.match(код, /new родитель\.MutationObserver\(запланировать\)/);
+  assert.match(код, /attributeFilter: \['class'\]/);
+  const снятие = код.match(/function снять\(\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+  assert.match(снятие, /тема\.disconnect\(\)/);
+});
+
+// Там же: кнопка «наверх» z 1000, баннер cookie z 2147482000, шапка z 1; у предков рамки
+// нет своих слоёв (всё static, без transform/opacity) — копия с z-index 0 над страницей, под ними.
+test('копия под шапкой, кнопкой «наверх» и баннером cookie; рисуется с нижнего холста Fabric', () => {
+  assert.match(код, /const СЛОЙ_Z = '0';/);
   assert.match(код, /canvas\.lower-canvas/);
+  assert.match(код, /if \(!холст\.width \|\| !холст\.height\) continue;/, 'холст нулевого размера drawImage не берёт — бросил бы');
   assert.match(код, /drawImage\(/);
+});
+
+// Назад из корзины браузер может вернуть страницу из bfcache без перезапуска скриптов —
+// снятое при уходе уже не вернулось бы. Снимаем только при настоящем уходе.
+// Снимок живой 3443 05.12: копия шириной только с макет (351 из 375) — по бокам в полосках
+// мелькала прокручиваемая под ней страница (рамка выбранной модели, кружок цвета). Копия — на всю
+// ширину рамки: фон страницы конструктора, поверх — карточка сцены, на ней макет.
+test('копия на всю ширину рамки: фон страницы, карточка сцены, макет', () => {
+  const г = код.match(/function геометрия\(\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+  assert.match(г, /левый: р\.left/);
+  assert.match(г, /ширина: р\.width/);
+  const рис = код.match(/function перерисовать\(г\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+  assert.match(рис, /getComputedStyle\(д\.body\)\.backgroundColor/);
+  assert.match(рис, /getElementById\('stage'\)/);
+  assert.ok(рис.indexOf('fillRect') < рис.indexOf('drawImage'), 'сначала фон, потом макет');
+});
+
+// Снимок 05.12: строка кнопок «SPACE / СКАЧАТЬ МАКЕТ / В КАРТОЧКУ» лежит в #views над холстом
+// (HTML, в копию не попадает) — копия начиналась пустой белой полосой ~47 px. Клиент: «от верха
+// футболки до низа шорт» — закрепляем ровно холсты макета, место над клавиатурой дорого.
+test('закрепляется область холстов макета («от верха футболки до низа шорт»), не весь #views', () => {
+  const о = код.match(/function областьМакета\(\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+  assert.match(о, /canvas\.lower-canvas/);
+  assert.match(о, /Math\.min\(/);
+  assert.match(о, /Math\.max\(/);
+  const г = код.match(/function геометрия\(\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+  assert.match(г, /областьМакета\(\)/);
+  const рис = код.match(/function перерисовать\(г\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+  assert.match(рис, /областьМакета\(\)/);
+});
+
+test('уход в bfcache (persisted) ничего не снимает', () => {
+  assert.match(код, /окно\.addEventListener\('pagehide', \(e\) => \{ if \(!e\.persisted\) снять\(\); \}\)/);
 });
 
 // Окно заказа и таблица размеров открываются ВНУТРИ рамки, а копия висит над всей страницей —
@@ -89,7 +143,6 @@ test('поля, которые подводим под макет: все тек
 });
 
 test('уход со страницы снимает с родителя всё: слушатели, слой копии, сдвиг шапки', () => {
-  assert.match(код, /окно\.addEventListener\('pagehide', снять/);
   const тело = код.match(/function снять\(\) \{([\s\S]*?)\n  \}/)?.[1] || '';
   for (const ч of ["removeEventListener('scroll'", "removeEventListener('resize'", "removeEventListener('focusin'", 'слой.remove()', 'шапкаСдвиг(0)']) {
     assert.ok(тело.includes(ч), 'снять(): ' + ч);
