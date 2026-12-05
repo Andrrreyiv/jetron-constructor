@@ -21,6 +21,7 @@ import { обеспечитьУзелМоделей } from '../core/ModelHost.js
 import { saveDraft, loadDraft } from '../core/DraftStorage.js?v=20260925b';
 import { snapshotOf, sanitizeDraft } from '../core/DraftShape.js?v=20260925b';
 import { шагСтрелкой, отМыши, отНажатия, сдвигПодКурсор } from '../core/FontListNav.js?v=20261205a';
+import { включитьЛипкийМакет } from './MobileSticky.js?v=20261205a';
 
 const money = (n) => `${n.toLocaleString('ru-RU')} ₽`;
 // Пауза перед записью черновика: все изменения одного действия (и серии стрелок ↑↓ по шрифтам)
@@ -357,6 +358,9 @@ export class UniformApp {
     this.buildColorPicker();
     this._applyRestoredOptions();
     this._installResizeRefit();
+    // Телефон (ТЗ 05.12): макет держится вверху экрана при прокрутке страницы 3443. Нужны поля
+    // и «Оформить заказ», поэтому после панели. Вне рамки и на компьютере модуль ничего не делает.
+    this._липкийМакет = включитьЛипкийМакет(this);
 
     // Цены приезжают позже и уточняют три вещи. ⚠️ `applyColorHexes` внутри `loadCatalogPrices`
     // красит кружки палитры и рассчитан на то, что идёт ДО `buildColorPicker()` — раз он теперь
