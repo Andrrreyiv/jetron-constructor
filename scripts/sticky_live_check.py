@@ -3,11 +3,13 @@
 # (мобильная эмуляция) наш локальный MobileSticky.js + StickyMath.js подгружаются в рамку через Blob.
 # На сервере ничего не меняется. Снимки экрана — в C:/tmp/jetron-sticky-shots/live-sticky-*.png.
 # Запуск: Chrome с --remote-debugging-port=9222 (см. docs/ДЕПЛОЙ-боевой.md), затем
-#   python scripts/sticky_live_check.py
+#   python scripts/sticky_live_check.py            — до выкладки: наш локальный модуль через Blob
+#   python scripts/sticky_live_check.py --боевой   — после выкладки: модуль с сервера, кэш отключён
 # Верх макета меряется по холсту (canvas.lower-canvas), как в модуле, а не по #views с рядом кнопок.
-import base64, json, os, time, urllib.request
+import base64, json, os, sys, time, urllib.request
 import websocket
 
+БОЕВОЙ = '--боевой' in sys.argv
 CDP = 'http://127.0.0.1:9222'
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.environ.get('JETRON_SHOTS', r'C:\tmp\jetron-sticky-shots')
@@ -50,14 +52,24 @@ try:
     зов('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
     зов('Page.enable')
     зов('Page.bringToFront')
+    if БОЕВОЙ:  # после выкладки: кэш отключён («старый HTML + свежий JS», docs/ДЕПЛОЙ-боевой.md)
+        зов('Network.enable')
+        зов('Network.setCacheDisabled', {'cacheDisabled': True})
     зов('Page.navigate', {'url': 'https://jetronsport.ru/onlajn-konstruktor-formy/'})
     for _ in range(60):
         if js("(() => { const f = document.getElementById('jetronConstructor'); return !!(f && f.contentWindow && f.contentWindow.__jetronApp && f.contentWindow.document.getElementById('order-btn')); })()") is True:
             break
         time.sleep(1)
     time.sleep(3)
-    # Подгружаем наш модуль в рамку (её realm), импорт StickyMath переписываем на Blob.
-    итог['подключение'] = js(f"""(async () => {{
+    if БОЕВОЙ:
+        # Модуль, который загрузила сама страница с сервера: ничего не подставляем.
+        итог['подключение'] = js("""(() => { const f = document.getElementById('jetronConstructor'); const w = f.contentWindow; const a = w.__jetronApp;
+          window.__h0 = document.querySelector('.jtn2-header');
+          const м = w.performance.getEntriesByType('resource').map(e => e.name).filter(n => /MobileSticky|StickyMath/.test(n)).map(n => n.replace(location.origin, ''));
+          return { рамка: f.getAttribute('src').replace(location.origin, ''), модульВключён: !!a._липкийМакет, загружены: м }; })()""")
+    else:
+        # Подгружаем наш модуль в рамку (её realm), импорт StickyMath переписываем на Blob.
+        итог['подключение'] = js(f"""(async () => {{
       const f = document.getElementById('jetronConstructor'); const w = f.contentWindow;
       const blob = (код) => w.URL.createObjectURL(new w.Blob([код], {{ type: 'text/javascript' }}));
       const math = blob({json.dumps(math_src)});
